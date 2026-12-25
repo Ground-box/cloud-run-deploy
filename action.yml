@@ -1,0 +1,73 @@
+name: Deploy to Cloud Run
+description: Build an image on a Groundbox runner, push it to Artifact Registry and deploy it to Cloud Run. No Google key is stored anywhere.
+inputs:
+  workload-identity-provider:
+    required: true
+    description: "projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>"
+  service-account:
+    required: true
+    description: "The account the job deploys as."
+  project:
+    required: true
+    description: "Google Cloud project id."
+  region:
+    required: true
+    description: "Cloud Run region."
+  image:
+    required: true
+    description: "Artifact Registry image, without a tag."
+  service:
+    default: ""
+    description: "Service name, or several separated by spaces or new lines. Empty: build and push only."
+  build:
+    default: "true"
+    description: "false: deploy <image>:<tag> as it is."
+  tag:
+    default: ""
+    description: "Image tag. Empty: the commit."
+  dockerfile:
+    default: ""
+    description: "Empty: <context>/Dockerfile."
+  context:
+    default: "."
+    description: "The build folder, inside the checkout."
+  build-args:
+    default: ""
+    description: "One KEY=VALUE per line."
+  platforms:
+    default: ""
+    description: "For example linux/amd64. Empty: the runner's own."
+  cache-scope:
+    default: ""
+    description: "Empty: the runner caches layers by itself."
+  command:
+    default: "update"
+    description: "update: gcloud run services update. deploy: gcloud run deploy."
+  flags:
+    default: ""
+    description: "More gcloud arguments, one per line."
+  remove-old-revisions:
+    default: "false"
+    description: "true: after a deploy, delete the revisions that serve no traffic."
+  production-branch:
+    default: ""
+    description: "When set, the action stops on any other ref."
+  report:
+    default: "true"
+    description: "Tell Groundbox about the deploy. Never fails the job."
+  api-url:
+    default: "https://api.groundbox.dev"
+    description: "Groundbox's API. Must be https."
+outputs:
+  image:
+    description: "<image>:<tag>"
+  digest:
+    description: "sha256:… when this call built the image."
+  url:
+    description: "The first service's URL."
+  revision:
+    description: "The first service's ready revision."
+runs:
+  using: node24
+  main: deploy.mjs
+  post: deploy.mjs
