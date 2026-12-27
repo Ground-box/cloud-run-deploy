@@ -41,7 +41,10 @@ const CAPTURE_LIMIT = 1024 * 1024;
 const EXIT_GRACE_MS = 10_000;
 /** The longest line of a program's output that is held back to be read whole. Longer than any token. */
 const LINE_LIMIT = 64 * 1024;
-/** Google sign-in is tried again only on these. A refusal (400, 403) is never tried again. */
+/**
+ * Google sign-in is tried again a few times on these. A refusal (400, 403) is final, except that the
+ * deploy account's own 403 is waited out (accountWaitMs): a rule made a moment ago is refused at first.
+ */
 const GOOGLE_TRIES = 4;
 const retryable = (status) => status === 408 || status === 429 || status >= 500;
 
@@ -80,6 +83,9 @@ export const DEFAULT_TIMING = {
   /** One sign-in call to Google, and the wait before it is tried again. */
   googleMs: 30_000,
   googleRetryMs: 500,
+  /** How long a new rule at Google is waited for, and the wait between tries. It took two minutes in December 2026. */
+  accountWaitMs: 180_000,
+  accountRetryMs: 10_000,
   /** The "started" report: one try. */
   reportStartMs: 5_000,
   /** The final report: each try, the wait between tries, and how long it keeps trying. */
@@ -552,8 +558,11 @@ function shownToGoogle(ctx, identity) {
 }
 
 /** One of the two sign-in calls. Returns the token in `field`, already masked. */
-async function googleToken(ctx, { url, headers = {}, body, field, identity, refused }) {
+async function googleToken(ctx, { url, headers = {}, body, field, identity, refused, settles = false }) {
   let answer;
+  const { accountWaitMs, accountRetryMs } = ctx.timing;
+  const giveUpAt = ctx.now() + accountWaitMs;
+  let waited = false;
   for (let attempt = 1; ; attempt++) {
     try {
       answer = await request(
@@ -564,6 +573,13 @@ async function googleToken(ctx, { url, headers = {}, body, field, identity, refu
       );
     } catch (error) {
       throw new Stop(`Google did not answer the sign-in (${reasonOf(error)}). Run the job again.`);
+    }
+    if (settles && answer.status === 403 && ctx.now() + accountRetryMs <= giveUpAt) {
+      if (!waited) ctx.log.info(`Google does not let this job act as ${ctx.cfg.serviceAccount} yet. A new rule can take a few minutes. Trying again for up to ${Math.round(accountWaitMs / 60_000)} minutes.`);
+      waited = true;
+      attempt = 0;
+      await ctx.sleep(accountRetryMs);
+      continue;
     }
     if (answer.ok || !retryable(answer.status) || attempt >= GOOGLE_TRIES) break;
     await ctx.sleep(ctx.timing.googleRetryMs);
@@ -604,6 +620,7 @@ async function signIn(ctx) {
     field: "accessToken",
     identity,
     refused: `Google would not let this job act as ${serviceAccount}`,
+    settles: true,
   });
 }
 
