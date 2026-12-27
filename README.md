@@ -52,7 +52,7 @@ jobs:
 - `permissions: id-token: write` in the workflow, and `actions/checkout` before this step.
 - A Linux runner with `docker` and `gcloud` on it. Groundbox's Linux runners have both.
 
-Groundbox can write the Google commands and this workflow with your own ids in them, on the **Deploys** page of the dashboard. If you do not see Cloud Run there, it is not switched on for your team yet. Guide: https://groundbox.dev/docs/deploys/cloud-run
+Groundbox can write the Google commands and this workflow with your own ids in them, on the **Deploys** page of the dashboard. Guide: https://groundbox.dev/docs/deploys/cloud-run
 
 ## What the deploy account can do
 
