@@ -139,7 +139,7 @@ Keep `.git` and any secret files out of the build context with a `.dockerignore`
 
 The action keeps these tokens in memory and hides them in the log. It hands the last one to `docker login` on stdin and to `gcloud` in its environment. It does not put one on a command line, in an output or in the job's environment. `docker login` keeps the registry sign-in in the runner's Docker settings until the end of the job, so later steps of the same job can use it.
 
-When Google refuses, the log shows what Google said and what the job showed it: the audience, repository id, owner id, ref and event. A new or changed rule can take up to 5 minutes to work.
+When Google refuses, the log shows what Google said and what the job showed it: the audience, repository id, owner id, ref and event. A new or changed rule can take up to 5 minutes to work: the action waits up to 3 minutes for the service account to let the job in before it fails.
 
 ## What Groundbox is told
 
