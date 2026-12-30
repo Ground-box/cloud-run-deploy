@@ -328,6 +328,15 @@ export function readInputs(env) {
   if (!services.every((service) => PATTERNS.service.test(service))) {
     throw new Stop("The `service` input must be Cloud Run service names (lower case letters, digits and hyphens), separated by spaces or new lines.");
   }
+  // Lines for services this call does not deploy are fine: a workflow can pick its services as it runs.
+  const urls = new Map();
+  lines(env, "urls").forEach((line, given) => {
+    const at = line.indexOf("=");
+    const service = line.slice(0, Math.max(at, 0)).trim();
+    const url = httpsUrl(line.slice(at + 1).trim());
+    if (!PATTERNS.service.test(service) || url === "") throw new Stop(`Line ${given + 1} of \`urls\` is not \`<service>=https://<address>\`.`);
+    urls.set(service, url);
+  });
   const build = flag(env, "build", "true");
   if (!build && services.length === 0) throw new Stop("There is nothing to do: `build` is `false` and `service` is empty.");
 
@@ -370,6 +379,7 @@ export function readInputs(env) {
     region,
     image,
     services,
+    urls,
     build,
     tag,
     dockerfile,
@@ -415,8 +425,10 @@ export function deployArgs({ command = "update", service, project, region, image
   return ["run", ...(command === "deploy" ? ["deploy"] : ["services", "update"]), service, ...where({ project, region }), "--image", image, ...flags, "--quiet"];
 }
 
+const DESCRIBED = 'value(status.url,status.latestReadyRevisionName,metadata.annotations["run.googleapis.com/ingress"],metadata.annotations["run.googleapis.com/default-url-disabled"])';
+
 export function describeArgs({ service, project, region }) {
-  return ["run", "services", "describe", service, ...where({ project, region }), "--format", "value(status.url,status.latestReadyRevisionName)"];
+  return ["run", "services", "describe", service, ...where({ project, region }), "--format", DESCRIBED];
 }
 
 export function servingArgs({ service, project, region }) {
@@ -697,7 +709,7 @@ function withoutValues(cfg, text) {
 async function reportEnd(ctx, service, outcome) {
   const body = outcome.ok
     ? reportBody(ctx, service, "succeeded", {
-        ...(outcome.url ? { url: outcome.url } : {}),
+        ...(outcome.opens ? { url: outcome.opens } : {}),
         ...(outcome.revision ? { revision: outcome.revision } : {}),
         image: outcome.image,
       })
@@ -811,7 +823,9 @@ async function removeOldRevisions(ctx, service, serving, newest, env) {
 async function deployService(ctx, service, ref, env) {
   const { cfg, log } = ctx;
   const target = { ...cfg, service };
-  const outcome = { ok: false, url: "", revision: "", image: ref, reason: "", idle: false };
+  // `opens` is the address a person can open: none when only a load balancer or the network reaches the service.
+  const given = cfg.urls.get(service) ?? "";
+  const outcome = { ok: false, url: given, opens: given, revision: "", image: ref, reason: "", idle: false };
   const command = cfg.command === "deploy" ? "gcloud run deploy" : "gcloud run services update";
   const deployed = await stream(ctx, "gcloud", deployArgs({ ...target, image: ref, flags: cfg.flags }), env);
   if (deployed.failed) {
@@ -825,11 +839,16 @@ async function deployService(ctx, service, ref, env) {
   }
   const described = await capture(ctx, "gcloud", describeArgs(target), env);
   if (described.code === 0) {
-    const [url = "", revision = ""] = plainText(described.stdout)
+    const [url = "", revision = "", ingress = "", disabled = ""] = plainText(described.stdout)
       .replace(/\n+$/, "")
       .split("\t")
       .map((each) => each.trim());
-    outcome.url = httpsUrl(url);
+    if (given === "") {
+      outcome.url = httpsUrl(url);
+      const open = (ingress === "" || ingress === "all") && disabled.toLowerCase() !== "true";
+      outcome.opens = open ? outcome.url : "";
+      if (!open) log.info(`${service} does not answer at its run.app address, so no link is shown for it. Give its own address in \`urls\`.`);
+    }
     outcome.revision = PATTERNS.revision.test(revision) ? revision : "";
   } else {
     log.warning(`${service} was deployed, but its URL could not be read.`);
@@ -874,7 +893,7 @@ function writeOutputs(ctx, values) {
 }
 
 function writeSummary(ctx, ref, results) {
-  const rows = results.map(({ service, outcome }) => (outcome.ok ? `| ${service} | ${outcome.idle ? "deployed, serving no traffic" : "deployed"} | ${outcome.url} |` : `| ${service} | FAILED | |`));
+  const rows = results.map(({ service, outcome }) => (outcome.ok ? `| ${service} | ${outcome.idle ? "deployed, serving no traffic" : "deployed"} | ${outcome.opens} |` : `| ${service} | FAILED | |`));
   try {
     if (ctx.env.GITHUB_STEP_SUMMARY) ctx.fs.appendFileSync(ctx.env.GITHUB_STEP_SUMMARY, [`Image: \`${ref}\``, "", "| Service | Result | URL |", "| --- | --- | --- |", ...rows, ""].join("\n"));
   } catch (error) {

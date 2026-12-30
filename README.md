@@ -86,6 +86,7 @@ Code in your job, your build's tools and other steps included, can also use the 
 | `region`                     | required                    | Cloud Run region, like `us-central1`.                                                                                          |
 | `image`                      | required                    | Artifact Registry image, without a tag: `<location>-docker.pkg.dev/<project>/<repository>/<name>`.                             |
 | `service`                    | empty                       | Service name, or several separated by spaces or new lines. Empty: build and push only.                                         |
+| `urls`                       | empty                       | The addresses people open, one `<service>=https://<address>` per line. Empty: the run.app address, if the service answers there. |
 | `build`                      | `true`                      | `false`: deploy `<image>:<tag>` as it is.                                                                                      |
 | `tag`                        | the commit                  | Image tag.                                                                                                                     |
 | `dockerfile`                 | `<context>/Dockerfile`      | A path inside the checkout.                                                                                                    |
@@ -118,7 +119,7 @@ Keep `.git` and any secret files out of the build context with a `.dockerignore`
 | ---------- | ------------------------------------------- |
 | `image`    | `<image>:<tag>`                             |
 | `digest`   | `sha256:…`, when this call built the image. |
-| `url`      | The first service's URL.                    |
+| `url`      | The first service's address from `urls`, or its run.app URL. |
 | `revision` | The first service's latest ready revision.  |
 
 ## What it does

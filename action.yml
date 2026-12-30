@@ -19,6 +19,9 @@ inputs:
   service:
     default: ""
     description: "Service name, or several separated by spaces or new lines. Empty: build and push only."
+  urls:
+    default: ""
+    description: "The addresses people open, one <service>=https://<address> per line. Empty: the run.app address, when the service answers there."
   build:
     default: "true"
     description: "false: deploy <image>:<tag> as it is."
@@ -64,7 +67,7 @@ outputs:
   digest:
     description: "sha256:… when this call built the image."
   url:
-    description: "The first service's URL."
+    description: "The first service's address from `urls`, or its run.app URL."
   revision:
     description: "The first service's ready revision."
 runs:
